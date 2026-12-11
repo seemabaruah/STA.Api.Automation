@@ -1,0 +1,11 @@
+bin/
+obj/
+.vscode/
+*.user
+*.suo
+TestResults/
+# macOS files
+.DS_Store
+
+# Reqnroll generated files
+*.feature.cs
