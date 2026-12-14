@@ -1,5 +1,8 @@
+
+@products
 Feature: Product endpoints
 
+  @smoke
   Scenario: Validate the price of iPhone 13 Pro
     When I search for the iPhone 13 Pro product
     Then the API response status should be 200

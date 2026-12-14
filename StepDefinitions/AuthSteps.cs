@@ -1,3 +1,4 @@
+
 using NUnit.Framework;
 using Reqnroll;
 using STA.Api.Automation.Services;
@@ -76,16 +77,28 @@ public sealed class AuthSteps(ScenarioContext context)
         StoreResponse(_response);
     }
 
-    [Then("the authenticated user's ID, first name and last name should be correct")]
-    public void ThenAuthenticatedUserDetailsCorrect()
+    [Then("the authenticated user should have the following details")]
+    public void ThenAuthenticatedUserDetailsCorrect(DataTable expectedDetails)
     {
         ApiResponse response = context.Get<ApiResponse>(ScenarioKeys.Response);
 
+        var expectedValues = expectedDetails.Rows.ToDictionary(
+            row => row["Field"],
+            row => row["ExpectedValue"]);
+
         Assert.Multiple(() =>
         {
-            Assert.That(response.Body!["id"]!.GetValue<int>(), Is.EqualTo(1));
-            Assert.That(response.Body["firstName"]!.GetValue<string>(), Is.EqualTo("Emily"));
-            Assert.That(response.Body["lastName"]!.GetValue<string>(), Is.EqualTo("Johnson"));
+            Assert.That(
+                response.Body!["id"]!.GetValue<int>(),
+                Is.EqualTo(int.Parse(expectedValues["id"])));
+
+            Assert.That(
+                response.Body["firstName"]!.GetValue<string>(),
+                Is.EqualTo(expectedValues["firstName"]));
+
+            Assert.That(
+                response.Body["lastName"]!.GetValue<string>(),
+                Is.EqualTo(expectedValues["lastName"]));
         });
     }
 

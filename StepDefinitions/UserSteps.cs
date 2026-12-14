@@ -1,3 +1,4 @@
+
 using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Reqnroll;
@@ -31,7 +32,9 @@ public sealed class UserSteps(ScenarioContext context)
 
         JsonArray? users = body["users"]?.AsArray();
 
-        Assert.That(users, Is.Not.Null, "The response should contain a users array.");
+        Assert.That(users, Is.Not.Null,
+            "The response should contain a users array.");
+
         Assert.That(users!.Count, Is.GreaterThan(0),
             "At least one user should match the red hair filter.");
 
@@ -45,44 +48,46 @@ public sealed class UserSteps(ScenarioContext context)
             "Every returned user should have red hair.");
     }
 
-    [Then("the response should contain the matching user count")]
-    public void ThenMatchingUserCount()
+    [Then("exactly {int} users should be returned")]
+    public void ThenExpectedNumberOfUsersReturned(int expectedCount)
     {
         JsonNode body = GetResponseBody();
 
         JsonArray? users = body["users"]?.AsArray();
 
         Assert.That(users, Is.Not.Null,
-        "The response should contain a users array.");
-
-        const int expectedRedHairUserCount = 25;
+            "The response should contain a users array.");
 
         Assert.That(
-        users!.Count,
-        Is.EqualTo(expectedRedHairUserCount),
-        "The response should contain exactly 25 users with red hair.");
+            users!.Count,
+            Is.EqualTo(expectedCount),
+            $"Expected exactly {expectedCount} users with red hair.");
     }
 
-    [When("I add a user with complete personal and address details")]
-    public async Task WhenAddCompleteUser()
+    [When("I add a user with the following details")]
+    public async Task WhenAddUserWithDetails(DataTable userDetails)
     {
+        var values = userDetails.Rows.ToDictionary(
+            row => row["Field"],
+            row => row["ExpectedValue"]);
+
         _submittedUser = new UserCreateRequest
         {
-            FirstName = "Taylor",
-            LastName = "Morgan",
-            Age = 29,
-            Gender = "female",
+            FirstName = values["firstName"],
+            LastName = values["lastName"],
+            Age = int.Parse(values["age"]),
+            Gender = values["gender"],
 
             Hair = new HairDetails
             {
-                Color = "Red",
-                Type = "Curly"
+                Color = values["hairColor"],
+                Type = values["hairType"]
             },
 
             Address = new AddressDetails
-           {
+            {
                 Address = "17 Example Street",
-                City = "London",
+                City = values["city"],
                 State = "Greater London",
                 StateCode = "GL",
                 PostalCode = "SW1A 1AA",
@@ -93,7 +98,7 @@ public sealed class UserSteps(ScenarioContext context)
                     Lng = -0.1276
                 },
 
-                Country = "United Kingdom"
+                Country = values["country"]
             }
         };
 
@@ -116,7 +121,8 @@ public sealed class UserSteps(ScenarioContext context)
 
         Assert.Multiple(() =>
         {
-            Assert.That(body["id"], Is.Not.Null, "The response should contain a user ID.");
+            Assert.That(body["id"], Is.Not.Null,
+                "The response should contain a user ID.");
 
             Assert.That(body["firstName"]?.GetValue<string>(),
                 Is.EqualTo(_submittedUser!.FirstName));
@@ -150,7 +156,7 @@ public sealed class UserSteps(ScenarioContext context)
 
             Assert.That(body["address"]?["postalCode"]?.GetValue<string>(),
                 Is.EqualTo(_submittedUser.Address.PostalCode));
-                
+
             Assert.That(body["address"]?["coordinates"]?["lat"]?.GetValue<double>(),
                 Is.EqualTo(_submittedUser.Address.Coordinates.Lat));
 
@@ -170,7 +176,7 @@ public sealed class UserSteps(ScenarioContext context)
 
     private JsonNode GetResponseBody()
     {
-        ApiResponse response = (ApiResponse)context[ScenarioKeys.Response];
+        ApiResponse response = context.Get<ApiResponse>(ScenarioKeys.Response);
 
         Assert.That(response.Body, Is.Not.Null,
             "The API response body should not be null.");

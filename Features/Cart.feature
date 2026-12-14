@@ -1,5 +1,7 @@
+@cart
 Feature: Cart endpoints
 
+  @smoke
   Scenario: Add five products to a cart and validate the overall discount percentage
     When I create a cart containing five products
     Then the API response status should be 201
