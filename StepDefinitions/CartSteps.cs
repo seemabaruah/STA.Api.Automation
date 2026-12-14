@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Reqnroll;
+using STA.Api.Automation.Models;
 using STA.Api.Automation.Services;
 using STA.Api.Automation.Support;
 
@@ -11,11 +12,25 @@ public sealed class CartSteps(ScenarioContext context)
     [When("I create a cart containing five products")]
     public async Task WhenCreateCart()
     {
-        var ids = Settings.CartProductIds;
-        Assert.That(ids.Length, Is.EqualTo(5), "Exactly five product IDs must be configured.");
+        var productIds = Settings.CartProductIds;
+
+        Assert.That(productIds.Length, Is.EqualTo(5),
+            "Exactly five product IDs must be configured.");
+
+        var request = new CartCreateRequest
+        {
+            UserId = Settings.CartUserId,
+            Products = productIds.Select(id => new CartProductRequest
+            {
+                Id = id,
+                Quantity = 1
+            }).ToList()
+        };
 
         using var client = new ApiClient();
-        var response = await new CartService(client).AddCartAsync(Settings.CartUserId, ids);
+
+        var response = await new CartService(client).AddCartAsync(request);
+
         context[ScenarioKeys.Response] = response;
         context[ScenarioKeys.StatusCode] = (int)response.StatusCode;
     }
@@ -24,23 +39,76 @@ public sealed class CartSteps(ScenarioContext context)
     public void ThenCartContainsFiveProducts()
     {
         var body = ((ApiResponse)context[ScenarioKeys.Response]).Body!;
-        Assert.That(body["products"]!.AsArray().Count, Is.EqualTo(5));
-        Assert.That(body["totalProducts"]!.GetValue<int>(), Is.EqualTo(5));
+
+        var products = body["products"]!.AsArray();
+
+        var returnedIds = products
+            .Select(product => product!["id"]!.GetValue<int>())
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(products.Count, Is.EqualTo(5));
+            Assert.That(body["totalProducts"]!.GetValue<int>(), Is.EqualTo(5));
+            Assert.That(returnedIds, Is.EqualTo(Settings.CartProductIds));
+        });
     }
 
     [Then("the overall discount percentage should be correctly calculated")]
     public void ThenOverallDiscountCorrect()
     {
         var body = ((ApiResponse)context[ScenarioKeys.Response]).Body!;
-        var total = body["total"]!.GetValue<decimal>();
-        var discountedTotal = body["discountedTotal"]!.GetValue<decimal>();
+        var products = body["products"]!.AsArray();
 
-        Assert.That(total, Is.GreaterThan(0));
-        Assert.That(discountedTotal, Is.GreaterThanOrEqualTo(0));
-        Assert.That(discountedTotal, Is.LessThanOrEqualTo(total));
+        decimal expectedTotal = 0m;
+        decimal expectedDiscountedTotal = 0m;
 
-        var overallDiscountPercentage = (total - discountedTotal) / total * 100m;
-        Assert.That(overallDiscountPercentage, Is.InRange(0m, 100m));
+        foreach (var product in products)
+        {
+            var price = product!["price"]!.GetValue<decimal>();
+            var quantity = product["quantity"]!.GetValue<int>();
+            var discountPercentage =
+                product["discountPercentage"]!.GetValue<decimal>();
+
+            // Calculate the expected discounted unit price.
+            var expectedDiscountedPrice = Math.Round(
+                price * (1m - discountPercentage / 100m),
+                0,
+                MidpointRounding.AwayFromZero);
+
+            var actualDiscountedPrice =
+                product["discountedPrice"]!.GetValue<decimal>();
+
+            Assert.That(
+                actualDiscountedPrice,
+                Is.EqualTo(expectedDiscountedPrice).Within(0.01m),
+                $"Incorrect discounted price for product ID {product["id"]}");
+
+            expectedTotal += price * quantity;
+            expectedDiscountedTotal += expectedDiscountedPrice * quantity;
+        }
+
+        var actualTotal = body["total"]!.GetValue<decimal>();
+        var actualDiscountedTotal =
+            body["discountedTotal"]!.GetValue<decimal>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actualTotal,
+                Is.EqualTo(expectedTotal).Within(0.01m));
+
+            Assert.That(actualDiscountedTotal,
+                Is.EqualTo(expectedDiscountedTotal).Within(0.05m));
+        });
+
+        var overallDiscountPercentage =
+            (expectedTotal - expectedDiscountedTotal) / expectedTotal * 100m;
+
+        TestContext.Progress.WriteLine(
+            $"Expected cart total: {expectedTotal:F2}");
+
+        TestContext.Progress.WriteLine(
+            $"Expected discounted total: {expectedDiscountedTotal:F2}");
 
         TestContext.Progress.WriteLine(
             $"Overall cart discount: {overallDiscountPercentage:F2}%");
@@ -50,7 +118,10 @@ public sealed class CartSteps(ScenarioContext context)
     public async Task WhenDeleteCart()
     {
         using var client = new ApiClient();
-        var response = await new CartService(client).DeleteCartAsync(Settings.CartToDeleteId);
+
+        var response = await new CartService(client)
+            .DeleteCartAsync(Settings.CartToDeleteId);
+
         context[ScenarioKeys.Response] = response;
         context[ScenarioKeys.StatusCode] = (int)response.StatusCode;
     }
@@ -59,10 +130,15 @@ public sealed class CartSteps(ScenarioContext context)
     public void ThenCartDeleted()
     {
         var body = ((ApiResponse)context[ScenarioKeys.Response]).Body!;
+
         Assert.Multiple(() =>
         {
-            Assert.That(body["id"]!.GetValue<int>(), Is.EqualTo(Settings.CartToDeleteId));
-            Assert.That(body["isDeleted"]!.GetValue<bool>(), Is.True);
+            Assert.That(body["id"]!.GetValue<int>(),
+                Is.EqualTo(Settings.CartToDeleteId));
+
+            Assert.That(body["isDeleted"]!.GetValue<bool>(),
+                Is.True);
+
             Assert.That(body["deletedOn"], Is.Not.Null);
         });
     }

@@ -1,14 +1,14 @@
+using STA.Api.Automation.Models;
+
 namespace STA.Api.Automation.Services;
 
 public sealed class CartService(ApiClient apiClient)
 {
-    public Task<ApiResponse> AddCartAsync(int userId, int[] productIds) =>
-        apiClient.PostAsync("carts/add", new
-        {
-            userId,
-            products = productIds.Select(id => new { id, quantity = 1 }).ToArray()
-        });
+    // Sends a POST request to create a cart with the supplied user and product details.
+    public Task<ApiResponse> AddCartAsync(CartCreateRequest request) =>
+        apiClient.PostAsync("carts/add", request);
 
+    // Sends a DELETE request for the specified cart ID.
     public Task<ApiResponse> DeleteCartAsync(int cartId) =>
         apiClient.DeleteAsync($"carts/{cartId}");
 }
