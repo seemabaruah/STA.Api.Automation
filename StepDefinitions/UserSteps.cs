@@ -52,13 +52,15 @@ public sealed class UserSteps(ScenarioContext context)
 
         JsonArray? users = body["users"]?.AsArray();
 
-        Assert.That(users, Is.Not.Null, "The response should contain a users array.");
+        Assert.That(users, Is.Not.Null,
+        "The response should contain a users array.");
 
-        int expectedCount = body["total"]!.GetValue<int>();
-        int actualCount = users!.Count;
+        const int expectedRedHairUserCount = 25;
 
-        Assert.That(actualCount, Is.EqualTo(expectedCount),
-            "The total count should match the number of returned users.");
+        Assert.That(
+        users!.Count,
+        Is.EqualTo(expectedRedHairUserCount),
+        "The response should contain exactly 25 users with red hair.");
     }
 
     [When("I add a user with complete personal and address details")]
