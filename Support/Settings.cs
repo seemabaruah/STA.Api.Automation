@@ -19,4 +19,10 @@ public sealed class Settings
     public static int CartUserId => Root.GetProperty("CartUserId").GetInt32();
     public static int[] CartProductIds =>
         Root.GetProperty("CartProductIds").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+    public static int FifteenthProductId =>
+        Root.GetProperty("FifteenthProductId").GetInt32();
+    public static string FifteenthProductTitle =>
+        Root.GetProperty("FifteenthProductTitle").GetString()!;
+    public static decimal FifteenthProductPrice =>
+        Root.GetProperty("FifteenthProductPrice").GetDecimal();
 }
