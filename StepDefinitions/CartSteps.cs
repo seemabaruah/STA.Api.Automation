@@ -1,3 +1,4 @@
+
 using NUnit.Framework;
 using Reqnroll;
 using STA.Api.Automation.Models;
@@ -9,6 +10,8 @@ namespace STA.Api.Automation.StepDefinitions;
 [Binding]
 public sealed class CartSteps(ScenarioContext context)
 {
+    private CartCreateRequest? _submittedCart;
+
     [When("I create a cart containing five products")]
     public async Task WhenCreateCart()
     {
@@ -17,7 +20,7 @@ public sealed class CartSteps(ScenarioContext context)
         Assert.That(productIds.Length, Is.EqualTo(5),
             "Exactly five product IDs must be configured.");
 
-        var request = new CartCreateRequest
+        _submittedCart = new CartCreateRequest
         {
             UserId = Settings.CartUserId,
             Products = productIds.Select(id => new CartProductRequest
@@ -29,7 +32,8 @@ public sealed class CartSteps(ScenarioContext context)
 
         using var client = new ApiClient();
 
-        var response = await new CartService(client).AddCartAsync(request);
+        var response = await new CartService(client)
+            .AddCartAsync(_submittedCart);
 
         context[ScenarioKeys.Response] = response;
         context[ScenarioKeys.StatusCode] = (int)response.StatusCode;
@@ -46,12 +50,42 @@ public sealed class CartSteps(ScenarioContext context)
             .Select(product => product!["id"]!.GetValue<int>())
             .ToArray();
 
+        var expectedTotalQuantity = _submittedCart!.Products
+            .Sum(product => product.Quantity);
+
         Assert.Multiple(() =>
         {
-            Assert.That(products.Count, Is.EqualTo(5));
-            Assert.That(body["totalProducts"]!.GetValue<int>(), Is.EqualTo(5));
-            Assert.That(returnedIds, Is.EqualTo(Settings.CartProductIds));
+            Assert.That(products.Count, Is.EqualTo(5),
+                "The cart should contain exactly five products.");
+
+            Assert.That(body["totalProducts"]!.GetValue<int>(),
+                Is.EqualTo(_submittedCart.Products.Count));
+
+            Assert.That(returnedIds, Is.EqualTo(Settings.CartProductIds),
+                "The returned product IDs should match the submitted product IDs.");
+
+            Assert.That(body["userId"]!.GetValue<int>(),
+                Is.EqualTo(_submittedCart.UserId),
+                "The cart should belong to the configured user.");
+
+            Assert.That(body["totalQuantity"]!.GetValue<int>(),
+                Is.EqualTo(expectedTotalQuantity),
+                "The total quantity should match the submitted quantities.");
         });
+
+        var expectedQuantities = _submittedCart.Products
+            .ToDictionary(product => product.Id, product => product.Quantity);
+
+        foreach (var product in products)
+        {
+            int productId = product!["id"]!.GetValue<int>();
+            int actualQuantity = product["quantity"]!.GetValue<int>();
+
+            Assert.That(
+                actualQuantity,
+                Is.EqualTo(expectedQuantities[productId]),
+                $"Incorrect quantity returned for product ID {productId}.");
+        }
     }
 
     [Then("the overall discount percentage should be correctly calculated")]
@@ -65,51 +99,59 @@ public sealed class CartSteps(ScenarioContext context)
 
         foreach (var product in products)
         {
-            var price = product!["price"]!.GetValue<decimal>();
-            var quantity = product["quantity"]!.GetValue<int>();
-            var discountPercentage =
+            decimal price = product!["price"]!.GetValue<decimal>();
+
+            int quantity = product["quantity"]!.GetValue<int>();
+
+            decimal discountPercentage =
                 product["discountPercentage"]!.GetValue<decimal>();
 
-            // Calculate the expected discounted unit price.
-            var expectedDiscountedPrice = Math.Round(
-            price * quantity * (1m - discountPercentage / 100m),
-            0,
-            MidpointRounding.AwayFromZero);
+            // Calculate the original line total before applying the discount.
+            decimal expectedLineTotal = price * quantity;
 
-            var actualDiscountedPrice =
+            // Apply the discount to the line total and round to the nearest whole number.
+            decimal expectedDiscountedLineTotal = Math.Round(
+                expectedLineTotal * (1m - discountPercentage / 100m),
+                0,
+                MidpointRounding.AwayFromZero);
+
+            decimal actualDiscountedPrice =
                 product["discountedPrice"]!.GetValue<decimal>();
 
             Assert.That(
                 actualDiscountedPrice,
-                Is.EqualTo(expectedDiscountedPrice).Within(0.01m),
-                $"Incorrect discounted price for product ID {product["id"]}");
+                Is.EqualTo(expectedDiscountedLineTotal).Within(0.01m),
+                $"Incorrect discounted line total for product ID {product["id"]}.");
 
-            expectedTotal += price * quantity;
-            expectedDiscountedTotal += expectedDiscountedPrice;
+            expectedTotal += expectedLineTotal;
+            expectedDiscountedTotal += expectedDiscountedLineTotal;
         }
 
-        var actualTotal = body["total"]!.GetValue<decimal>();
-        var actualDiscountedTotal =
+        decimal actualTotal = body["total"]!.GetValue<decimal>();
+
+        decimal actualDiscountedTotal =
             body["discountedTotal"]!.GetValue<decimal>();
 
         Assert.Multiple(() =>
         {
             Assert.That(actualTotal,
-                Is.EqualTo(expectedTotal).Within(0.01m));
+                Is.EqualTo(expectedTotal).Within(0.01m),
+                "The original cart total was incorrect.");
 
             Assert.That(actualDiscountedTotal,
-                Is.EqualTo(expectedDiscountedTotal).Within(0.05m));
+                Is.EqualTo(expectedDiscountedTotal).Within(0.05m),
+                "The discounted cart total was incorrect.");
         });
 
-        var overallDiscountPercentage =
+        decimal overallDiscountPercentage =
             (actualTotal - actualDiscountedTotal) / actualTotal * 100m;
 
-            const decimal expectedOverallDiscountPercentage = 13.37m;
+        const decimal expectedOverallDiscountPercentage = 13.37m;
 
-            Assert.That(
-                overallDiscountPercentage,
-                Is.EqualTo(expectedOverallDiscountPercentage).Within(0.01m),
-                "The overall cart discount percentage was incorrect.");
+        Assert.That(
+            overallDiscountPercentage,
+            Is.EqualTo(expectedOverallDiscountPercentage).Within(0.01m),
+            "The overall cart discount percentage was incorrect.");
 
         TestContext.Progress.WriteLine(
             $"Expected cart total: {expectedTotal:F2}");
