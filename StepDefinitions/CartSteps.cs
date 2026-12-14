@@ -72,9 +72,9 @@ public sealed class CartSteps(ScenarioContext context)
 
             // Calculate the expected discounted unit price.
             var expectedDiscountedPrice = Math.Round(
-                price * (1m - discountPercentage / 100m),
-                0,
-                MidpointRounding.AwayFromZero);
+            price * quantity * (1m - discountPercentage / 100m),
+            0,
+            MidpointRounding.AwayFromZero);
 
             var actualDiscountedPrice =
                 product["discountedPrice"]!.GetValue<decimal>();
@@ -85,7 +85,7 @@ public sealed class CartSteps(ScenarioContext context)
                 $"Incorrect discounted price for product ID {product["id"]}");
 
             expectedTotal += price * quantity;
-            expectedDiscountedTotal += expectedDiscountedPrice * quantity;
+            expectedDiscountedTotal += expectedDiscountedPrice;
         }
 
         var actualTotal = body["total"]!.GetValue<decimal>();
@@ -102,7 +102,14 @@ public sealed class CartSteps(ScenarioContext context)
         });
 
         var overallDiscountPercentage =
-            (expectedTotal - expectedDiscountedTotal) / expectedTotal * 100m;
+            (actualTotal - actualDiscountedTotal) / actualTotal * 100m;
+
+            const decimal expectedOverallDiscountPercentage = 13.37m;
+
+            Assert.That(
+                overallDiscountPercentage,
+                Is.EqualTo(expectedOverallDiscountPercentage).Within(0.01m),
+                "The overall cart discount percentage was incorrect.");
 
         TestContext.Progress.WriteLine(
             $"Expected cart total: {expectedTotal:F2}");
