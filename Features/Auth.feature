@@ -1,5 +1,7 @@
+@auth
 Feature: Authentication
 
+  @smoke
   Scenario: Login with valid credentials and receive an access token
     Given I have valid DummyJSON credentials
     When I submit the login request
@@ -10,4 +12,8 @@ Feature: Authentication
     Given I have authenticated successfully
     When I request the current authenticated user
     Then the API response status should be 200
-    And the authenticated user's ID, first name and last name should be correct
+    And the authenticated user should have the following details
+      | Field     | ExpectedValue |
+      | id        | 1             |
+      | firstName | Emily         |
+      | lastName  | Johnson       |
